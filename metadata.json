@@ -1,0 +1,6 @@
+{
+  "name": "BalanceGuard",
+  "description": "Prepaid Meta ad account balance monitor for Indian digital marketing agencies with 18% GST daily burn calculations, runway alerts, and one-tap WhatsApp reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

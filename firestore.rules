@@ -1,0 +1,167 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprint (matches firebase-blueprint.json verbatim) ---
+    function isValidClient(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'businessName',
+        'contactName',
+        'whatsappNumber',
+        'metaAccountId',
+        'alertThreshold',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId',
+        'businessName',
+        'contactName',
+        'whatsappNumber',
+        'metaAccountId',
+        'alertThreshold',
+        'metaAccountName',
+        'balance',
+        'balanceDisplayString',
+        'spendCap',
+        'amountSpent',
+        'spend7d',
+        'rawMetaResponse',
+        'lastSyncedAt',
+        'lastSyncError',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.ownerId is string
+      && data.ownerId.size() >= 1
+      && data.ownerId.size() <= 128
+      && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.ownerId == request.auth.uid
+      && data.businessName is string
+      && data.businessName.size() >= 1
+      && data.businessName.size() <= 120
+      && data.contactName is string
+      && data.contactName.size() >= 1
+      && data.contactName.size() <= 100
+      && data.whatsappNumber is string
+      && data.whatsappNumber.size() >= 7
+      && data.whatsappNumber.size() <= 20
+      && data.whatsappNumber.matches('^[0-9]{7,20}$')
+      && data.metaAccountId is string
+      && data.metaAccountId.size() >= 5
+      && data.metaAccountId.size() <= 25
+      && data.metaAccountId.matches('^[0-9]{5,25}$')
+      && data.alertThreshold is number
+      && data.alertThreshold >= 0
+      && data.alertThreshold <= 10000000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && (!('metaAccountName' in data) || (data.metaAccountName is string && data.metaAccountName.size() <= 150))
+      && (!('balance' in data) || (data.balance is number && data.balance >= -100000000 && data.balance <= 1000000000))
+      && (!('balanceDisplayString' in data) || (data.balanceDisplayString is string && data.balanceDisplayString.size() <= 300))
+      && (!('spendCap' in data) || (data.spendCap is number && data.spendCap >= 0 && data.spendCap <= 1000000000))
+      && (!('amountSpent' in data) || (data.amountSpent is number && data.amountSpent >= 0 && data.amountSpent <= 1000000000))
+      && (!('spend7d' in data) || (data.spend7d is number && data.spend7d >= 0 && data.spend7d <= 1000000000))
+      && (!('rawMetaResponse' in data) || (data.rawMetaResponse is string && data.rawMetaResponse.size() <= 4000))
+      && (!('lastSyncedAt' in data) || data.lastSyncedAt is timestamp)
+      && (!('lastSyncError' in data) || (data.lastSyncError is string && data.lastSyncError.size() <= 500));
+    }
+
+    // --- Collection Rules ---
+    match /clients/{clientId} {
+      // Strictly isolate client PII (contactName, whatsappNumber, metaAccountId) to the verified owner
+      allow get: if isVerifiedUser()
+        && isValidId(clientId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('lastSyncedAt' in incoming()) || incoming().lastSyncedAt == request.time);
+
+      allow update: if isVerifiedUser()
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit client details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName',
+            'contactName',
+            'whatsappNumber',
+            'metaAccountId',
+            'alertThreshold',
+            'updatedAt'
+          ])
+          ||
+          // Action 2: Save Meta balance, spend limit, raw JSON, and/or 7-day spend sync
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'metaAccountName',
+              'balance',
+              'balanceDisplayString',
+              'spendCap',
+              'amountSpent',
+              'spend7d',
+              'rawMetaResponse',
+              'lastSyncedAt',
+              'lastSyncError',
+              'updatedAt'
+            ])
+            && incoming().lastSyncedAt == request.time
+          )
+          ||
+          // Action 3: Record Meta sync error
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastSyncError',
+              'rawMetaResponse',
+              'lastSyncedAt',
+              'updatedAt'
+            ])
+            && incoming().lastSyncedAt == request.time
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(clientId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

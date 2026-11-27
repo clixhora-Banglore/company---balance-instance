@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "Client": {
+      "title": "Client",
+      "description": "A digital marketing agency client with a prepaid Meta ad account monitored by BalanceGuard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the agency user who owns this client record."
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Client business name."
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Primary client contact name used in WhatsApp reminders."
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9]{7,20}$",
+          "description": "Digits-only WhatsApp phone number (e.g. 919876543210 or 9876543210)."
+        },
+        "metaAccountId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 25,
+          "pattern": "^[0-9]{5,25}$",
+          "description": "Numeric Meta ad account ID without the act_ prefix."
+        },
+        "alertThreshold": {
+          "type": "number",
+          "description": "Minimum balance alert threshold in INR (default 500)."
+        },
+        "metaAccountName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Ad account name fetched from Meta Graph API."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Current prepaid available balance in INR parsed from Meta funding_source_details.display_string."
+        },
+        "balanceDisplayString": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Raw display_string returned by Meta Graph API."
+        },
+        "spendCap": {
+          "type": "number",
+          "description": "Account spending limit in INR (Meta spend_cap in paise divided by 100; 0 if unset)."
+        },
+        "amountSpent": {
+          "type": "number",
+          "description": "Total account amount spent in INR (Meta amount_spent in paise divided by 100)."
+        },
+        "spend7d": {
+          "type": "number",
+          "description": "Total ad spend over the last 7 days in INR before GST."
+        },
+        "rawMetaResponse": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Raw JSON response returned by Meta Graph API for this ad account (secrets never included)."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last Meta balance sync."
+        },
+        "lastSyncError": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Error message from the most recent Meta sync attempt, or empty string if successful."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the client record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the client record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "contactName",
+        "whatsappNumber",
+        "metaAccountId",
+        "alertThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/clients/{clientId}": {
+      "schema": {
+        "$ref": "#/entities/Client"
+      },
+      "description": "Private agency client records containing contact PII, Meta ad account IDs, alert thresholds, and cached balance metrics. Strictly scoped to ownerId == request.auth.uid."
+    }
+  }
+}
